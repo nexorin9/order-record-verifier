@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>医嘱-病历时序矛盾时间线</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+        .header {
+            background: white;
+            padding: 20px 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .header h1 {
+            color: #333;
+            font-size: 24px;
+            margin-bottom: 10px;
+        }
+        .header .summary {
+            display: flex;
+            gap: 30px;
+            flex-wrap: wrap;
+        }
+        .header .summary-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .header .summary-label {
+            color: #666;
+            font-size: 14px;
+        }
+        .header .summary-value {
+            color: #333;
+            font-size: 18px;
+            font-weight: bold;
+        }
+        .header .critical { color: #ff4d4f; }
+        .header .warning { color: #ff7a45; }
+        .controls {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .control-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .control-group label {
+            color: #666;
+            font-size: 14px;
+        }
+        .control-group select, .control-group input {
+            padding: 6px 12px;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .control-group select:focus, .control-group input:focus {
+            border-color: #1890ff;
+            outline: none;
+        }
+        .chart-container {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            padding: 20px;
+            margin-bottom: 20px;
+        }
+        .chart-title {
+            color: #333;
+            font-size: 16px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #e8e8e8;
+        }
+        #timeline-chart {
+            width: 100%;
+            height: 500px;
+        }
+        .legend {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+            justify-content: center;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 13px;
+            color: #666;
+        }
+        .legend-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .legend-dot.order { background: #5470c6; }
+        .legend-dot.record { background: #95cc75; }
+        .legend-dot.critical { background: #ff4d4f; }
+        .legend-dot.warning { background: #ff7a45; }
+        .patient-tabs {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            max-height: 150px;
+            overflow-y: auto;
+        }
+        .patient-tab {
+            padding: 6px 14px;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            font-size: 13px;
+            cursor: pointer;
+            background: white;
+            color: #666;
+            transition: all 0.2s;
+        }
+        .patient-tab:hover {
+            border-color: #1890ff;
+            color: #1890ff;
+        }
+        .patient-tab.active {
+            background: #1890ff;
+            border-color: #1890ff;
+            color: white;
+        }
+        .patient-tab.has-critical {
+            border-color: #ff4d4f;
+            color: #ff4d4f;
+        }
+        .patient-tab.has-critical.active {
+            background: #ff4d4f;
+            color: white;
+        }
+        .contradiction-list {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            padding: 20px 30px;
+        }
+        .contradiction-item {
+            padding: 12px 15px;
+            border: 1px solid #e8e8e8;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .contradiction-item:hover {
+            border-color: #1890ff;
+            box-shadow: 0 2px 8px rgba(24,144,255,0.2);
+        }
+        .contradiction-item.critical {
+            border-left: 3px solid #ff4d4f;
+        }
+        .contradiction-item.warning {
+            border-left: 3px solid #ff7a45;
+        }
+        .contradiction-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+        .contradiction-id {
+            font-weight: bold;
+            color: #333;
+        }
+        .contradiction-severity {
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        .contradiction-severity.critical {
+            background: #fff1f0;
+            color: #ff4d4f;
+        }
+        .contradiction-severity.warning {
+            background: #fff7e6;
+            color: #fa8c16;
+        }
+        .contradiction-type {
+            color: #666;
+            font-size: 13px;
+            margin-bottom: 4px;
+        }
+        .contradiction-desc {
+            color: #333;
+            font-size: 14px;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+        .empty-state .icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+        /* 矛盾详情弹窗样式 */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.active {
+            display: flex;
+        }
+        .modal-content {
+            background: white;
+            border-radius: 12px;
+            max-width: 900px;
+            width: 90%;
+            max-height: 85vh;
+            overflow-y: auto;
+            box-shadow: 0 4px 24px rgba(0, 0, 0, 0.2);
+        }
+        .modal-header {
+            padding: 20px 25px;
+            border-bottom: 1px solid #e8e8e8;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: sticky;
+            top: 0;
+            background: white;
+            z-index: 1;
+        }
+        .modal-header h2 {
+            font-size: 18px;
+            color: #333;
+            margin: 0;
+        }
+        .modal-close {
+            width: 32px;
+            height: 32px;
+            border: none;
+            background: #f5f5f5;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+        }
+        .modal-close:hover {
+            background: #e8e8e8;
+            color: #333;
+        }
+        .modal-body {
+            padding: 25px;
+        }
+        .detail-section {
+            margin-bottom: 25px;
+        }
+        .detail-section:last-child {
+            margin-bottom: 0;
+        }
+        .detail-section-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #333;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 2px solid #1890ff;
+            display: inline-block;
+        }
+        .detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 12px;
+        }
+        .detail-item {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .detail-label {
+            font-size: 12px;
+            color: #999;
+        }
+        .detail-value {
+            font-size: 14px;
+            color: #333;
+            word-break: break-all;
+        }
+        .detail-value.critical {
+            color: #ff4d4f;
+        }
+        .detail-value.warning {
+            color: #ff7a45;
+        }
+        .timeline-fragment {
+            background: #fafafa;
+            border-radius: 8px;
+            padding: 15px;
+            border: 1px solid #e8e8e8;
+        }
+        .timeline-event {
+            display: flex;
+            align-items: flex-start;
+            padding: 8px 0;
+            border-bottom: 1px dashed #e8e8e8;
+        }
+        .timeline-event:last-child {
+            border-bottom: none;
+        }
+        .timeline-event.highlight {
+            background: #fff7e6;
+            margin: 0 -15px;
+            padding: 8px 15px;
+            border-radius: 4px;
+        }
+        .timeline-event.highlight.critical {
+            background: #fff1f0;
+        }
+        .timeline-time {
+            min-width: 140px;
+            font-size: 13px;
+            color: #666;
+        }
+        .timeline-type {
+            min-width: 60px;
+            padding: 2px 8px;
+            border-radius: 3px;
+            font-size: 11px;
+            text-align: center;
+        }
+        .timeline-type.order {
+            background: #e6f4ff;
+            color: #1890ff;
+        }
+        .timeline-type.record {
+            background: #f6ffed;
+            color: #52c41a;
+        }
+        .timeline-event-content {
+            flex: 1;
+            font-size: 13px;
+            color: #333;
+        }
+        .contradiction-search {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .search-input {
+            width: 100%;
+            padding: 8px 12px;
+            border: 1px solid #d9d9d9;
+            border-radius: 4px;
+            font-size: 14px;
+        }
+        .search-input:focus {
+            border-color: #1890ff;
+            outline: none;
+        }
+        .filter-tags {
+            display: flex;
+            gap: 10px;
+            margin-top: 12px;
+            flex-wrap: wrap;
+        }
+        .filter-tag {
+            padding: 4px 12px;
+            border-radius: 16px;
+            font-size: 12px;
+            cursor: pointer;
+            border: 1px solid #d9d9d9;
+            background: white;
+            color: #666;
+            transition: all 0.2s;
+        }
+        .filter-tag:hover {
+            border-color: #1890ff;
+            color: #1890ff;
+        }
+        .filter-tag.active {
+            background: #1890ff;
+            border-color: #1890ff;
+            color: white;
+        }
+        .filter-tag.critical.active {
+            background: #ff4d4f;
+            border-color: #ff4d4f;
+        }
+        .filter-tag.warning.active {
+            background: #ff7a45;
+            border-color: #ff7a45;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>医嘱-病历时序矛盾时间线</h1>
+        <div class="summary">
+            <div class="summary-item">
+                <span class="summary-label">患者数:</span>
+                <span class="summary-value">3</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">总事件:</span>
+                <span class="summary-value">32</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label">矛盾总数:</span>
+                <span class="summary-value">0</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label summary-value critical">0 严重</span>
+            </div>
+            <div class="summary-item">
+                <span class="summary-label summary-value warning">0 警告</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <label>患者筛选:</label>
+            <select id="patient-filter">
+                <option value="">全部患者</option>
+                
+                <option value="N001">N001</option>
+                
+                <option value="N002">N002</option>
+                
+                <option value="N003">N003</option>
+                
+            </select>
+        </div>
+        <div class="control-group">
+            <label>事件类型:</label>
+            <select id="event-type-filter">
+                <option value="">全部</option>
+                <option value="ORDER">仅医嘱</option>
+                <option value="RECORD">仅病历</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>严重度:</label>
+            <select id="severity-filter">
+                <option value="">全部</option>
+                <option value="CRITICAL">严重</option>
+                <option value="WARNING">警告</option>
+            </select>
+        </div>
+        <div class="control-group">
+            <label>时间范围:</label>
+            <input type="date" id="date-start" value="2026-03-01">
+            <span>至</span>
+            <input type="date" id="date-end" value="2026-03-06">
+        </div>
+    </div>
+
+    
+
+    <div class="chart-container">
+        <div class="chart-title" id="chart-title">患者时间线</div>
+        <div id="timeline-chart"></div>
+        <div class="legend">
+            <div class="legend-item"><div class="legend-dot order"></div>医嘱事件</div>
+            <div class="legend-item"><div class="legend-dot record"></div>病历事件</div>
+            <div class="legend-item"><div class="legend-dot critical"></div>严重矛盾</div>
+            <div class="legend-item"><div class="legend-dot warning"></div>警告矛盾</div>
+        </div>
+    </div>
+
+    
+    <div class="chart-container">
+        <div class="empty-state">
+            <div class="icon">✓</div>
+            <div>未检测到时序矛盾</div>
+        </div>
+    </div>
+    
+
+    <!-- 矛盾详情弹窗 -->
+    <div class="modal-overlay" id="modal-overlay" onclick="closeModal(event)">
+        <div class="modal-content" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <h2 id="modal-title">矛盾详情</h2>
+                <button class="modal-close" onclick="closeModal()">×</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <!-- 动态填充 -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chart = echarts.init(document.getElementById('timeline-chart'));
+        let allData = [{"patient_id": "N001", "time": "2026-03-01T08:20:00", "time_str": "2026-03-01 08:20:00", "y": 0, "event_type": "RECORD", "event_subtype": "入院记录", "department": "内科", "doctor_id": "DRN01", "content": "患者因发热咳嗽入院", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-01T08:30:00", "time_str": "2026-03-01 08:30:00", "y": 1, "event_type": "ORDER", "event_subtype": "长期", "department": "内科", "doctor_id": "DRN01", "content": "阿莫西林胶囊 0.5g tid", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-01T08:35:00", "time_str": "2026-03-01 08:35:00", "y": 2, "event_type": "ORDER", "event_subtype": "临时", "department": "内科", "doctor_id": "DRN01", "content": "血常规检查", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-01T08:45:00", "time_str": "2026-03-01 08:45:00", "y": 3, "event_type": "RECORD", "event_subtype": "首次病程记录", "department": "内科", "doctor_id": "DRN01", "content": "查体咽充血，肺部呼吸音粗", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-01T14:00:00", "time_str": "2026-03-01 14:00:00", "y": 4, "event_type": "ORDER", "event_subtype": "临时", "department": "内科", "doctor_id": "DRN01", "content": "肝功能检查", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-01T14:30:00", "time_str": "2026-03-01 14:30:00", "y": 5, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "内科", "doctor_id": "DRN01", "content": "血常规回报白细胞升高", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-02T08:30:00", "time_str": "2026-03-02 08:30:00", "y": 6, "event_type": "ORDER", "event_subtype": "长期", "department": "内科", "doctor_id": "DRN01", "content": "继续当前抗感染方案", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-02T09:00:00", "time_str": "2026-03-02 09:00:00", "y": 7, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "内科", "doctor_id": "DRN01", "content": "患者体温下降，症状好转", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-03T09:00:00", "time_str": "2026-03-03 09:00:00", "y": 8, "event_type": "ORDER", "event_subtype": "临时", "department": "内科", "doctor_id": "DRN01", "content": "复查血常规", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-03T09:30:00", "time_str": "2026-03-03 09:30:00", "y": 9, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "内科", "doctor_id": "DRN01", "content": "复查指标好转，继续抗感染", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-05T10:00:00", "time_str": "2026-03-05 10:00:00", "y": 10, "event_type": "ORDER", "event_subtype": "长期", "department": "内科", "doctor_id": "DRN01", "content": "出院医嘱：注意休息", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N001", "time": "2026-03-05T10:15:00", "time_str": "2026-03-05 10:15:00", "y": 11, "event_type": "RECORD", "event_subtype": "出院记录", "department": "内科", "doctor_id": "DRN01", "content": "患者症状消失，好转出院", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-02T08:50:00", "time_str": "2026-03-02 08:50:00", "y": 0, "event_type": "RECORD", "event_subtype": "入院记录", "department": "外科", "doctor_id": "DRN02", "content": "患者因腹痛待查入院", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-02T09:00:00", "time_str": "2026-03-02 09:00:00", "y": 1, "event_type": "ORDER", "event_subtype": "长期", "department": "外科", "doctor_id": "DRN02", "content": "头孢克肟分散片 0.1g bid", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-02T09:05:00", "time_str": "2026-03-02 09:05:00", "y": 2, "event_type": "ORDER", "event_subtype": "临时", "department": "外科", "doctor_id": "DRN02", "content": "心电图检查", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-02T09:20:00", "time_str": "2026-03-02 09:20:00", "y": 3, "event_type": "RECORD", "event_subtype": "首次病程记录", "department": "外科", "doctor_id": "DRN02", "content": "查体腹软，腹部压痛不明显", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-03T14:00:00", "time_str": "2026-03-03 14:00:00", "y": 4, "event_type": "ORDER", "event_subtype": "临时", "department": "外科", "doctor_id": "DRN02", "content": "胸部X线片", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-03T14:30:00", "time_str": "2026-03-03 14:30:00", "y": 5, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "外科", "doctor_id": "DRN02", "content": "腹部CT未见急腹症表现", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-04T08:30:00", "time_str": "2026-03-04 08:30:00", "y": 6, "event_type": "ORDER", "event_subtype": "长期", "department": "外科", "doctor_id": "DRN02", "content": "继续围手术期处理", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-04T09:00:00", "time_str": "2026-03-04 09:00:00", "y": 7, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "外科", "doctor_id": "DRN02", "content": "患者腹痛缓解，可进食流质", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-06T11:00:00", "time_str": "2026-03-06 11:00:00", "y": 8, "event_type": "ORDER", "event_subtype": "长期", "department": "外科", "doctor_id": "DRN02", "content": "出院医嘱：门诊随访", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N002", "time": "2026-03-06T11:30:00", "time_str": "2026-03-06 11:30:00", "y": 9, "event_type": "RECORD", "event_subtype": "出院记录", "department": "外科", "doctor_id": "DRN02", "content": "患者腹痛缓解，好转出院", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T09:45:00", "time_str": "2026-03-03 09:45:00", "y": 0, "event_type": "RECORD", "event_subtype": "入院记录", "department": "儿科", "doctor_id": "DRN03", "content": "患者因发热半天入院", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T10:00:00", "time_str": "2026-03-03 10:00:00", "y": 1, "event_type": "ORDER", "event_subtype": "长期", "department": "儿科", "doctor_id": "DRN03", "content": "布洛芬混悬液 5ml tid", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T10:05:00", "time_str": "2026-03-03 10:05:00", "y": 2, "event_type": "ORDER", "event_subtype": "临时", "department": "儿科", "doctor_id": "DRN03", "content": "流感抗原检测", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T10:15:00", "time_str": "2026-03-03 10:15:00", "y": 3, "event_type": "RECORD", "event_subtype": "首次病程记录", "department": "儿科", "doctor_id": "DRN03", "content": "查体精神可，咽充血", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T14:30:00", "time_str": "2026-03-03 14:30:00", "y": 4, "event_type": "ORDER", "event_subtype": "临时", "department": "儿科", "doctor_id": "DRN03", "content": "血生化检查", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-03T15:00:00", "time_str": "2026-03-03 15:00:00", "y": 5, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "儿科", "doctor_id": "DRN03", "content": "流感抗原阳性，予以抗病毒治疗", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-04T08:30:00", "time_str": "2026-03-04 08:30:00", "y": 6, "event_type": "ORDER", "event_subtype": "长期", "department": "儿科", "doctor_id": "DRN03", "content": "继续退热对症处理", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-04T09:30:00", "time_str": "2026-03-04 09:30:00", "y": 7, "event_type": "RECORD", "event_subtype": "日常病程记录", "department": "儿科", "doctor_id": "DRN03", "content": "体温正常，精神食欲可", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-05T09:00:00", "time_str": "2026-03-05 09:00:00", "y": 8, "event_type": "ORDER", "event_subtype": "长期", "department": "儿科", "doctor_id": "DRN03", "content": "出院医嘱：多饮水", "is_contradiction": false, "severity": null, "contradiction_desc": null}, {"patient_id": "N003", "time": "2026-03-05T09:15:00", "time_str": "2026-03-05 09:15:00", "y": 9, "event_type": "RECORD", "event_subtype": "出院记录", "department": "儿科", "doctor_id": "DRN03", "content": "患者体温正常，好转出院", "is_contradiction": false, "severity": null, "contradiction_desc": null}];
+        let currentFilter = {
+            patient: '',
+            eventType: '',
+            severity: '',
+            dateStart: '',
+            dateEnd: ''
+        };
+
+        function getFilteredData() {
+            return allData.filter(item => {
+                if (currentFilter.patient && item.patient_id !== currentFilter.patient) return false;
+                if (currentFilter.eventType && item.event_type !== currentFilter.eventType) return false;
+                if (currentFilter.severity && item.severity !== currentFilter.severity) return false;
+                if (currentFilter.dateStart && item.time < currentFilter.dateStart) return false;
+                if (currentFilter.dateEnd && item.time > currentFilter.dateEnd + 'T23:59:59') return false;
+                return true;
+            });
+        }
+
+        function renderChart(data) {
+            // Group by patient
+            const patientGroups = {};
+            data.forEach(item => {
+                if (!patientGroups[item.patient_id]) {
+                    patientGroups[item.patient_id] = [];
+                }
+                patientGroups[item.patient_id].push(item);
+            });
+
+            const categories = Object.keys(patientGroups);
+            const seriesData = categories.map(patientId => {
+                const events = patientGroups[patientId].map(item => ({
+                    time: item.time,
+                    value: item.y,
+                    item: item
+                }));
+
+                return {
+                    name: patientId,
+                    type: 'scatter',
+                    data: events,
+                    symbolSize: function(data) {
+                        return data[2].is_contradiction ? 18 : 10;
+                    },
+                    itemStyle: {
+                        color: function(params) {
+                            const item = params.data[2];
+                            if (item.is_contradiction) {
+                                return item.severity === 'CRITICAL' ? '#ff4d4f' : '#ff7a45';
+                            }
+                            return item.event_type === 'ORDER' ? '#5470c6' : '#95cc75';
+                        },
+                        shadowBlur: function(params) {
+                            return params.data[2].is_contradiction ? 10 : 0;
+                        },
+                        shadowColor: function(params) {
+                            return params.data[2].is_contradiction ? 'rgba(255,0,0,0.5)' : 'transparent';
+                        }
+                    },
+                    label: {
+                        show: true,
+                        position: 'right',
+                        formatter: function(params) {
+                            const item = params.data[2];
+                            if (item.is_contradiction) {
+                                return '⚠️ ' + item.event_subtype;
+                            }
+                            return item.event_subtype.length > 8
+                                ? item.event_subtype.substring(0, 8) + '...'
+                                : item.event_subtype;
+                        },
+                        fontSize: 10,
+                        color: '#666'
+                    }
+                };
+            });
+
+            const option = {
+                tooltip: {
+                    trigger: 'item',
+                    formatter: function(params) {
+                        const item = params.data[2];
+                        let html = '<div style="font-weight:bold;margin-bottom:5px;">' + item.patient_id + '</div>';
+                        html += '<div>类型: ' + (item.event_type === 'ORDER' ? '医嘱' : '病历') + '</div>';
+                        html += '<div>时间: ' + item.time_str + '</div>';
+                        html += '<div>项目: ' + item.event_subtype + '</div>';
+                        html += '<div>科室: ' + item.department + '</div>';
+                        if (item.content) {
+                            html += '<div>内容: ' + item.content.substring(0, 50) + (item.content.length > 50 ? '...' : '') + '</div>';
+                        }
+                        if (item.is_contradiction) {
+                            html += '<div style="color:' + (item.severity === 'CRITICAL' ? '#ff4d4f' : '#ff7a45') + ';margin-top:5px;">⚠️ ' + item.contradiction_desc + '</div>';
+                        }
+                        return html;
+                    }
+                },
+                legend: {
+                    show: false
+                },
+                grid: {
+                    left: '3%',
+                    right: '15%',
+                    bottom: '3%',
+                    top: '10%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'time',
+                    axisLabel: {
+                        formatter: function(value) {
+                            const date = new Date(value);
+                            return echarts.format.formatTime('MM-dd HH:mm', date);
+                        },
+                        rotate: 45
+                    }
+                },
+                yAxis: {
+                    type: 'category',
+                    data: categories,
+                    axisLabel: {
+                        interval: 0
+                    },
+                    splitLine: {
+                        show: true,
+                        lineStyle: {
+                            type: 'dashed',
+                            color: '#e8e8e8'
+                        }
+                    }
+                },
+                dataZoom: [
+                    {
+                        type: 'inside',
+                        xAxisIndex: 0,
+                        filterMode: 'none'
+                    },
+                    {
+                        type: 'slider',
+                        xAxisIndex: 0,
+                        filterMode: 'none'
+                    }
+                ],
+                series: seriesData
+            };
+
+            chart.setOption(option, true);
+        }
+
+        function selectPatient(patientId) {
+            document.querySelectorAll('.patient-tab').forEach(tab => {
+                tab.classList.remove('active');
+                if (tab.dataset.patient === patientId) {
+                    tab.classList.add('active');
+                }
+            });
+            currentFilter.patient = patientId;
+            document.getElementById('patient-filter').value = patientId;
+            renderChart(getFilteredData());
+        }
+
+        function highlightEvent(patientId, eventTime) {
+            selectPatient(patientId);
+        }
+
+        // Event listeners for filters
+        document.getElementById('patient-filter').addEventListener('change', function(e) {
+            currentFilter.patient = e.target.value;
+            if (e.target.value) {
+                selectPatient(e.target.value);
+            } else {
+                document.querySelectorAll('.patient-tab').forEach(tab => tab.classList.remove('active'));
+                renderChart(getFilteredData());
+            }
+        });
+
+        document.getElementById('event-type-filter').addEventListener('change', function(e) {
+            currentFilter.eventType = e.target.value;
+            renderChart(getFilteredData());
+        });
+
+        document.getElementById('severity-filter').addEventListener('change', function(e) {
+            currentFilter.severity = e.target.value;
+            renderChart(getFilteredData());
+        });
+
+        document.getElementById('date-start').addEventListener('change', function(e) {
+            currentFilter.dateStart = e.target.value;
+            renderChart(getFilteredData());
+        });
+
+        document.getElementById('date-end').addEventListener('change', function(e) {
+            currentFilter.dateEnd = e.target.value;
+            renderChart(getFilteredData());
+        });
+
+        // Initial render
+        renderChart(getFilteredData());
+
+        // Resize handler
+        window.addEventListener('resize', function() {
+            chart.resize();
+        });
+
+        // 矛盾搜索功能
+        const searchInput = document.getElementById('contradiction-search');
+        if (searchInput) {
+            searchInput.addEventListener('input', function(e) {
+                const searchText = e.target.value.toLowerCase();
+                const items = document.querySelectorAll('.contradiction-item');
+                let visibleCount = 0;
+                items.forEach(item => {
+                    const searchStr = item.dataset.search.toLowerCase();
+                    if (searchStr.includes(searchText)) {
+                        item.style.display = 'block';
+                        visibleCount++;
+                    } else {
+                        item.style.display = 'none';
+                    }
+                });
+                document.getElementById('contradiction-count').textContent = visibleCount;
+            });
+        }
+
+        // 筛选标签功能
+        let activeSeverityFilter = '';
+        let activeTypeFilter = '';
+
+        document.querySelectorAll('.filter-tag').forEach(tag => {
+            tag.addEventListener('click', function() {
+                const severity = this.dataset.filterSeverity;
+                const type = this.dataset.filterType;
+
+                if (severity) {
+                    if (activeSeverityFilter === severity) {
+                        activeSeverityFilter = '';
+                        this.classList.remove('active');
+                    } else {
+                        document.querySelectorAll('.filter-tag[data-filter-severity]').forEach(t => t.classList.remove('active'));
+                        activeSeverityFilter = severity;
+                        this.classList.add('active');
+                    }
+                }
+
+                if (type && type !== 'all') {
+                    if (activeTypeFilter === type) {
+                        activeTypeFilter = '';
+                        this.classList.remove('active');
+                    } else {
+                        document.querySelectorAll('.filter-tag[data-filter-type]:not([data-filter-severity])').forEach(t => t.classList.remove('active'));
+                        activeTypeFilter = type;
+                        this.classList.add('active');
+                    }
+                }
+
+                if (type === 'all') {
+                    activeSeverityFilter = '';
+                    activeTypeFilter = '';
+                    document.querySelectorAll('.filter-tag').forEach(t => {
+                        if (t.dataset.filterType === 'all') {
+                            t.classList.add('active');
+                        } else {
+                            t.classList.remove('active');
+                        }
+                    });
+                }
+
+                applyFilters();
+            });
+        });
+
+        function applyFilters() {
+            const items = document.querySelectorAll('.contradiction-item');
+            let visibleCount = 0;
+            items.forEach(item => {
+                let show = true;
+
+                if (activeSeverityFilter && item.dataset.severity !== activeSeverityFilter) {
+                    show = false;
+                }
+
+                if (activeTypeFilter && item.dataset.type !== activeTypeFilter) {
+                    show = false;
+                }
+
+                if (show) {
+                    item.style.display = 'block';
+                    visibleCount++;
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+            document.getElementById('contradiction-count').textContent = visibleCount;
+        }
+
+        // 矛盾详情弹窗
+        const contradictionsData = [];
+        const patientTimelinesData = {"N001": {"events": [{"time": "2026-03-01T08:20:00", "time_str": "2026-03-01 08:20:00", "event_type": "RECORD", "event_subtype": "入院记录", "content": "患者因发热咳嗽入院", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-01T08:30:00", "time_str": "2026-03-01 08:30:00", "event_type": "ORDER", "event_subtype": "长期", "content": "阿莫西林胶囊 0.5g tid", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-01T08:35:00", "time_str": "2026-03-01 08:35:00", "event_type": "ORDER", "event_subtype": "临时", "content": "血常规检查", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-01T08:45:00", "time_str": "2026-03-01 08:45:00", "event_type": "RECORD", "event_subtype": "首次病程记录", "content": "查体咽充血，肺部呼吸音粗", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-01T14:00:00", "time_str": "2026-03-01 14:00:00", "event_type": "ORDER", "event_subtype": "临时", "content": "肝功能检查", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-01T14:30:00", "time_str": "2026-03-01 14:30:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "血常规回报白细胞升高", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-02T08:30:00", "time_str": "2026-03-02 08:30:00", "event_type": "ORDER", "event_subtype": "长期", "content": "继续当前抗感染方案", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-02T09:00:00", "time_str": "2026-03-02 09:00:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "患者体温下降，症状好转", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-03T09:00:00", "time_str": "2026-03-03 09:00:00", "event_type": "ORDER", "event_subtype": "临时", "content": "复查血常规", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-03T09:30:00", "time_str": "2026-03-03 09:30:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "复查指标好转，继续抗感染", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-05T10:00:00", "time_str": "2026-03-05 10:00:00", "event_type": "ORDER", "event_subtype": "长期", "content": "出院医嘱：注意休息", "doctor_id": "DRN01", "department": "内科"}, {"time": "2026-03-05T10:15:00", "time_str": "2026-03-05 10:15:00", "event_type": "RECORD", "event_subtype": "出院记录", "content": "患者症状消失，好转出院", "doctor_id": "DRN01", "department": "内科"}]}, "N002": {"events": [{"time": "2026-03-02T08:50:00", "time_str": "2026-03-02 08:50:00", "event_type": "RECORD", "event_subtype": "入院记录", "content": "患者因腹痛待查入院", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-02T09:00:00", "time_str": "2026-03-02 09:00:00", "event_type": "ORDER", "event_subtype": "长期", "content": "头孢克肟分散片 0.1g bid", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-02T09:05:00", "time_str": "2026-03-02 09:05:00", "event_type": "ORDER", "event_subtype": "临时", "content": "心电图检查", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-02T09:20:00", "time_str": "2026-03-02 09:20:00", "event_type": "RECORD", "event_subtype": "首次病程记录", "content": "查体腹软，腹部压痛不明显", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-03T14:00:00", "time_str": "2026-03-03 14:00:00", "event_type": "ORDER", "event_subtype": "临时", "content": "胸部X线片", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-03T14:30:00", "time_str": "2026-03-03 14:30:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "腹部CT未见急腹症表现", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-04T08:30:00", "time_str": "2026-03-04 08:30:00", "event_type": "ORDER", "event_subtype": "长期", "content": "继续围手术期处理", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-04T09:00:00", "time_str": "2026-03-04 09:00:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "患者腹痛缓解，可进食流质", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-06T11:00:00", "time_str": "2026-03-06 11:00:00", "event_type": "ORDER", "event_subtype": "长期", "content": "出院医嘱：门诊随访", "doctor_id": "DRN02", "department": "外科"}, {"time": "2026-03-06T11:30:00", "time_str": "2026-03-06 11:30:00", "event_type": "RECORD", "event_subtype": "出院记录", "content": "患者腹痛缓解，好转出院", "doctor_id": "DRN02", "department": "外科"}]}, "N003": {"events": [{"time": "2026-03-03T09:45:00", "time_str": "2026-03-03 09:45:00", "event_type": "RECORD", "event_subtype": "入院记录", "content": "患者因发热半天入院", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-03T10:00:00", "time_str": "2026-03-03 10:00:00", "event_type": "ORDER", "event_subtype": "长期", "content": "布洛芬混悬液 5ml tid", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-03T10:05:00", "time_str": "2026-03-03 10:05:00", "event_type": "ORDER", "event_subtype": "临时", "content": "流感抗原检测", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-03T10:15:00", "time_str": "2026-03-03 10:15:00", "event_type": "RECORD", "event_subtype": "首次病程记录", "content": "查体精神可，咽充血", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-03T14:30:00", "time_str": "2026-03-03 14:30:00", "event_type": "ORDER", "event_subtype": "临时", "content": "血生化检查", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-03T15:00:00", "time_str": "2026-03-03 15:00:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "流感抗原阳性，予以抗病毒治疗", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-04T08:30:00", "time_str": "2026-03-04 08:30:00", "event_type": "ORDER", "event_subtype": "长期", "content": "继续退热对症处理", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-04T09:30:00", "time_str": "2026-03-04 09:30:00", "event_type": "RECORD", "event_subtype": "日常病程记录", "content": "体温正常，精神食欲可", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-05T09:00:00", "time_str": "2026-03-05 09:00:00", "event_type": "ORDER", "event_subtype": "长期", "content": "出院医嘱：多饮水", "doctor_id": "DRN03", "department": "儿科"}, {"time": "2026-03-05T09:15:00", "time_str": "2026-03-05 09:15:00", "event_type": "RECORD", "event_subtype": "出院记录", "content": "患者体温正常，好转出院", "doctor_id": "DRN03", "department": "儿科"}]}};
+
+        function showContradictionDetail(contradictionId) {
+            const c = contradictionsData.find(x => x.id === contradictionId);
+            if (!c) return;
+
+            // 查找相关时间线片段
+            const timeline = patientTimelinesData[c.patient_id] || { events: [] };
+            const events = timeline.events || [];
+
+            // 找到矛盾事件及其上下文（前后各5个事件）
+            const contradictionTime = c.event_time;
+            let contrIdx = -1;
+            for (let i = 0; i < events.length; i++) {
+                if (events[i].time === contradictionTime) {
+                    contrIdx = i;
+                    break;
+                }
+            }
+
+            const startIdx = Math.max(0, contrIdx - 5);
+            const endIdx = Math.min(events.length, contrIdx + 6);
+            const fragmentEvents = events.slice(startIdx, endIdx);
+
+            // 构建弹窗内容
+            let html = `
+                <div class="detail-section">
+                    <div class="detail-section-title">基本信息</div>
+                    <div class="detail-grid">
+                        <div class="detail-item">
+                            <span class="detail-label">矛盾编号</span>
+                            <span class="detail-value">${c.id}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">矛盾类型</span>
+                            <span class="detail-value">${c.type_description}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">严重度</span>
+                            <span class="detail-value ${c.severity === 'CRITICAL' ? 'critical' : 'warning'}">${c.severity_chinese}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">患者ID</span>
+                            <span class="detail-value">${c.patient_id}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">发生时间</span>
+                            <span class="detail-value">${c.event_time_formatted}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-section-title">矛盾描述</div>
+                    <div class="detail-value" style="padding:10px;background:#fafafa;border-radius:6px;">${c.description}</div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-section-title">详细信息</div>
+                    <div class="detail-grid">
+            `;
+
+            // 添加 details 中的所有字段
+            const details = c.details || {};
+            for (const [key, value] of Object.entries(details)) {
+                if (value !== null && value !== undefined && value !== '') {
+                    const label = key.replace(/_/g, ' ');
+                    html += `
+                        <div class="detail-item">
+                            <span class="detail-label">${label}</span>
+                            <span class="detail-value">${String(value)}</span>
+                        </div>
+                    `;
+                }
+            }
+
+            html += `
+                    </div>
+                </div>
+
+                <div class="detail-section">
+                    <div class="detail-section-title">相关时间线片段（${fragmentEvents.length} 个事件）</div>
+                    <div class="timeline-fragment">
+            `;
+
+            fragmentEvents.forEach((evt, idx) => {
+                const isHighlight = evt.time === contradictionTime;
+                const isContradiction = c.severity === 'CRITICAL' ? isHighlight : isHighlight;
+                const typeClass = evt.event_type === 'ORDER' ? 'order' : 'record';
+                const typeName = evt.event_type === 'ORDER' ? '医嘱' : '病历';
+
+                html += `
+                    <div class="timeline-event ${isHighlight ? 'highlight' : ''} ${isContradiction ? 'critical' : ''}">
+                        <span class="timeline-time">${evt.time_str}</span>
+                        <span class="timeline-type ${typeClass}">${typeName}</span>
+                        <span class="timeline-event-content">
+                            ${evt.event_subtype}
+                            ${evt.content ? '- ' + evt.content.substring(0, 30) + (evt.content.length > 30 ? '...' : '') : ''}
+                            ${evt.doctor_id ? '(' + evt.doctor_id + ')' : ''}
+                        </span>
+                    </div>
+                `;
+            });
+
+            html += `
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('modal-title').textContent = `矛盾详情 - ${c.id}`;
+            document.getElementById('modal-body').innerHTML = html;
+            document.getElementById('modal-overlay').classList.add('active');
+
+            // 高亮对应患者的时间线图表
+            selectPatient(c.patient_id);
+        }
+
+        function closeModal(event) {
+            if (event && event.target !== event.currentTarget) return;
+            document.getElementById('modal-overlay').classList.remove('active');
+        }
+
+        // ESC 键关闭弹窗
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape') {
+                closeModal();
+            }
+        });
+    </script>
+</body>
+</html>

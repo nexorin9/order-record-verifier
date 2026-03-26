@@ -1,0 +1,77 @@
+{
+  "心内科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "神经内科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "消化内科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "呼吸内科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "内分泌科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "肾内科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "血液科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "肿瘤科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "骨科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "普外科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "急诊科": {
+    "work_start_hour": 0,
+    "work_end_hour": 24,
+    "holidays": []
+  },
+  "ICU": {
+    "work_start_hour": 0,
+    "work_end_hour": 24,
+    "holidays": []
+  },
+  "儿科": {
+    "work_start_hour": 8,
+    "work_end_hour": 17,
+    "holidays": []
+  },
+  "妇产科": {
+    "work_start_hour": 8,
+    "work_end_hour": 18,
+    "holidays": []
+  },
+  "麻醉科": {
+    "work_start_hour": 0,
+    "work_end_hour": 24,
+    "holidays": []
+  }
+}

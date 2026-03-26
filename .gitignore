@@ -1,0 +1,48 @@
+# Environment
+.env
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Testing
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Logs and temporary files
+logs/
+*.log
+*.tmp
+*.temp
+*.cache/
+
+# Data outputs
+data/output/
+data/output_normal/
+data/*.log
+data/*.tmp
+output/
+output_edge_test/
+output_dept_config/
+tmp/
+
+# Score and round metadata (belong to round, not project)
+score.json
+*.orig
+
+# OS
+.DS_Store
+Thumbs.db
